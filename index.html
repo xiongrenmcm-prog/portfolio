@@ -138,7 +138,7 @@ h1{margin-top:16px;font-size:clamp(47px,6.5vw,95px);line-height:1.04;letter-spac
 .idle-guide .cover-dot-hit::after{content:"";position:absolute;left:50%;top:50%;width:var(--aim-length,0px);border-top:2px dotted #bd9746;transform:rotate(var(--aim-angle,0rad));transform-origin:left;pointer-events:none;animation:guide-pulse 1.8s ease-in-out infinite}
 @keyframes guide-pulse{0%,100%{opacity:.25}50%{opacity:.96}}
 .idle-guide .shot-status{color:#684908}
-.score-greeting{position:absolute;z-index:1;left:50%;top:55%;transform:translateX(-50%);opacity:0;color:var(--text);font-size:clamp(16px,2.6vw,29px);font-weight:600;white-space:nowrap}
+.score-greeting{position:absolute;z-index:1;left:50%;top:50%;transform:translate(-50%,-50%);opacity:0;color:var(--text);font-size:clamp(16px,2.6vw,29px);font-weight:600;white-space:nowrap}
 @media(prefers-reduced-motion:reduce){.idle-guide .cover-dot-hit::after{animation:none}}
 .skill-wheel{--wheel-line:#dedede;position:relative;isolation:isolate;width:min(100%,380px);aspect-ratio:1;margin:19px auto 9px}
 .skill-wheel::before,.skill-wheel::after{content:"";position:absolute;border:1px solid var(--wheel-line);border-radius:50%;inset:10%;pointer-events:none}
@@ -217,6 +217,9 @@ body,.profile,.gallery,.project-next{background-color:var(--interaction-paper);t
 .score-white{z-index:-2;background:#fff;opacity:0;will-change:opacity}
 .score-gold-splash{z-index:-1;width:100%;height:100%;will-change:opacity}
 .score-name,.score-greeting{will-change:transform,opacity}
+.score-active .cover-title,.score-active .cover-caption,.score-active .cover-credit{position:relative;z-index:31;pointer-events:none}
+.score-active .shot-status{z-index:31;pointer-events:none}
+.score-name-seed{position:absolute;z-index:1;left:50%;top:50%;width:5px;aspect-ratio:1;border-radius:50%;background:#141414;transform:translate(-50%,-50%);pointer-events:none}
 
 html{scroll-behavior:auto}.standalone-detail{display:none;margin:auto;width:min(100%,1600px)}
 .standalone-detail img{width:100%}
@@ -526,7 +529,9 @@ async function unlock() {
     white.className = 'score-white';
     const bloom = document.createElement('canvas');
     bloom.className = 'score-gold-splash';
-    overlay.append(white,bloom,name,greeting);
+    const seed = document.createElement('i');
+    seed.className = 'score-name-seed';
+    overlay.append(white,bloom,seed,name,greeting);
     document.body.append(overlay);
     document.body.classList.add('score-active');
     const wordmarkText = hoop.firstChild;
@@ -543,40 +548,53 @@ async function unlock() {
       (innerHeight-2*padding)/bounds.height
     ));
     const wordCenterX = bounds.left + bounds.width/2;
-    const translateX = innerWidth/2-wordCenterX;
-    const enlargedX = innerWidth/2-gapX-(wordCenterX-gapX)*scale;
     const translateY = innerHeight/2-gapY;
     Object.assign(name.style,{
       left:bounds.left+'px',top:bounds.top+'px',width:bounds.width+'px',height:bounds.height+'px',
       transformOrigin:(gapX-bounds.left)+'px '+(gapY-bounds.top)+'px'
     });
-    const centered = 'translate('+translateX+'px,'+translateY+'px)';
-    const enlarged = 'translate('+enlargedX+'px,'+translateY+'px) scale('+scale+')';
-    const duration = 2920;
+    const centeredName = zoom => 'translate('+(innerWidth/2-gapX-(wordCenterX-gapX)*zoom)+'px,'+translateY+'px) scale('+zoom+')';
+    const goldDuration = 3750;
+    const nameDuration = goldDuration;
+    const coverCopy = [...hero.querySelectorAll('.cover-title,.cover-caption,.cover-credit,.shot-status')];
+    const coverFade = coverCopy.map(element=>element.animate([
+      {opacity:1,offset:0},
+      {opacity:1,offset:.27,easing:'ease-in-out'},
+      {opacity:0,offset:1}
+    ],{duration:1350,fill:'forwards'}));
     await Promise.all([
+      ...coverFade.map(animation=>animation.finished),
       white.animate([
         {opacity:0,offset:0},
         {opacity:0,offset:.35},
         {opacity:1,offset:.73},
         {opacity:1,offset:1}
-      ],{duration:3750,fill:'forwards'}).finished,
-      animateGold(bloom,originX,originY,dotHit.offsetWidth/2,3750),
+      ],{duration:goldDuration,fill:'forwards'}).finished,
+      animateGold(bloom,originX,originY,dotHit.offsetWidth/2,goldDuration),
+      seed.animate([
+        {transform:'translate(-50%,-50%) scale(1)',opacity:1,offset:0,easing:'ease-out'},
+        {transform:'translate(-50%,-50%) scale(1.35)',opacity:1,offset:.45,easing:'ease-in-out'},
+        {transform:'translate(-50%,-50%) scale(2)',opacity:0,offset:1}
+      ],{duration:490,fill:'both'}).finished,
       name.animate([
-        {transform:'none',opacity:1,offset:0,easing:'ease-in-out'},
-        {transform:centered,opacity:1,offset:.23,easing:'cubic-bezier(.38,.02,.32,1)'},
-        {transform:enlarged,opacity:1,offset:.83,easing:'ease-in'},
-        {transform:enlarged,opacity:0,offset:1}
-      ],{duration,fill:'forwards'}).finished,
+        {transform:centeredName(scale*.004),opacity:0,offset:0},
+        {transform:centeredName(scale*.009),opacity:0,offset:.065,easing:'ease-out'},
+        {transform:centeredName(scale*.10),opacity:.65,offset:.21,easing:'ease-out'},
+        {transform:centeredName(scale*.33),opacity:1,offset:.36,easing:'cubic-bezier(.35,.18,.40,1)'},
+        {transform:centeredName(scale),opacity:1,offset:.69},
+        {transform:centeredName(scale),opacity:1,offset:.80,easing:'ease-in-out'},
+        {transform:centeredName(scale),opacity:0,offset:1}
+      ],{duration:nameDuration,fill:'both'}).finished,
       greeting.animate([
-        {opacity:0,transform:'translate(-50%,8px)',offset:0},
-        {opacity:0,transform:'translate(-50%,8px)',offset:.62,easing:'ease-out'},
-        {opacity:1,transform:'translate(-50%,0)',offset:.79},
-        {opacity:1,transform:'translate(-50%,0)',offset:.89,easing:'ease-in-out'},
-        {opacity:0,transform:'translate(-50%,-5px)',offset:1}
-      ],{duration:5200,fill:'forwards'}).finished
+        {opacity:0,transform:'translate(-50%,calc(-50% + 7px))',offset:0,easing:'ease-out'},
+        {opacity:1,transform:'translate(-50%,-50%)',offset:.35},
+        {opacity:1,transform:'translate(-50%,-50%)',offset:.65,easing:'ease-in-out'},
+        {opacity:0,transform:'translate(-50%,calc(-50% - 5px))',offset:1}
+      ],{delay:nameDuration,duration:2140,fill:'both'}).finished
     ]).catch(()=>{});
     revealProfile();
     document.body.classList.remove('score-active');
+    coverFade.forEach(animation=>animation.cancel());
     await overlay.animate([{opacity:1},{opacity:0}],{duration:720,easing:'ease-in-out'}).finished.catch(()=>{});
     overlay.remove();
   } else revealProfile();
@@ -985,33 +1003,14 @@ if (wheel) {
 }
 let paperActions = 0;
 let lastPaperWheel = -Infinity;
-const warmActions = 48;
-const actionsPerColor = 12;
-const whitePaper = [255,255,255];
-const paperColors = [
-  [211,205,194],
-  [247,190,192],
-  [249,206,171],
-  [249,232,163],
-  [202,229,184],
-  [176,229,224],
-  [181,205,246],
-  [222,196,239]
-];
+const paperActionsToTint = 48;
+const paperTint = [218,213,240];
 
 function warmPaper() {
+  if (paperActions >= paperActionsToTint) return;
   paperActions += 1;
-  let from = whitePaper;
-  let to = paperColors[0];
-  let fraction = (1-Math.exp(-paperActions/43))/(1-Math.exp(-warmActions/43));
-  if (paperActions > warmActions) {
-    const progress = Math.min((paperActions-warmActions)/actionsPerColor,paperColors.length-1);
-    const segment = Math.min(Math.floor(progress),paperColors.length-2);
-    from = paperColors[segment];
-    to = paperColors[segment+1];
-    fraction = progress-segment;
-  }
-  const channels = from.map((value,index)=>(value+(to[index]-value)*fraction).toFixed(2));
+  const fraction = (1-Math.exp(-paperActions/43))/(1-Math.exp(-paperActionsToTint/43));
+  const channels = paperTint.map(value=>(255+(value-255)*fraction).toFixed(2));
   document.documentElement.style.setProperty('--interaction-paper','rgb('+channels.join(',')+')');
 }
 
