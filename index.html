@@ -204,6 +204,19 @@ body,.profile,.gallery,.project-next{background-color:var(--interaction-paper);t
 .project-next a{min-width:min(100%,205px)}
 .project-next .back-to-work strong{font-size:clamp(22px,3vw,34px)}
 @media(max-width:540px){.project-next a{flex:1 1 100%}}
+.score-active .top .wordmark{visibility:hidden}
+.score-screen{isolation:isolate}
+.score-name,.score-greeting{z-index:1}
+.profile{display:grid;align-content:center;padding-block:86px}
+.profile h2{text-align:center;margin-bottom:clamp(24px,3vw,44px)}
+.profile-layout{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center}
+.profile-identity{width:min(100%,355px);justify-self:center}
+.profile-information{width:min(100%,450px);justify-self:center;padding-top:0}
+@media(max-width:640px){.profile{padding-block:72px 46px}.profile-layout{grid-template-columns:minmax(78px,.58fr) minmax(0,1fr);align-items:start}.profile h2{margin-bottom:22px}}
+.score-white,.score-gold-splash{position:absolute;inset:0;pointer-events:none}
+.score-white{z-index:-2;background:#fff;opacity:0;will-change:opacity}
+.score-gold-splash{z-index:-1;width:100%;height:100%;will-change:opacity}
+.score-name,.score-greeting{will-change:transform,opacity}
 
 html{scroll-behavior:auto}.standalone-detail{display:none;margin:auto;width:min(100%,1600px)}
 .standalone-detail img{width:100%}
@@ -437,6 +450,61 @@ function releaseAim(event) {
   else { status.textContent = startHint; updateIdleGuide(); }
 }
 
+const goldOutline = [
+  [50,0],[63,8],[78,3],[83,16],[96,21],[93,39],[100,51],[94,62],
+  [98,76],[84,80],[79,94],[63,90],[50,100],[39,91],[23,97],[17,83],
+  [3,78],[8,63],[0,50],[7,39],[3,23],[17,18],[22,5],[38,9]
+].map(([x,y])=>[(x-50)/50,(y-50)/50]);
+
+function animateGold(canvas,x,y,seedRadius,duration) {
+  const width = innerWidth;
+  const height = innerHeight;
+  const density = Math.min(devicePixelRatio || 1,1.25);
+  canvas.width = Math.ceil(width*density);
+  canvas.height = Math.ceil(height*density);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return Promise.resolve();
+  ctx.setTransform(density,0,0,density,0,0);
+  const paint = ctx.createLinearGradient(0,0,width,height);
+  paint.addColorStop(0,'#ffcf3c');
+  paint.addColorStop(.53,'#ffce36');
+  paint.addColorStop(1,'#ffdb64');
+  const reach = Math.hypot(Math.max(x,width-x),Math.max(y,height-y))*1.55;
+  const smooth = t=>t*t*(3-2*t);
+  const start = performance.now();
+
+  function draw(progress) {
+    const expanding = Math.min(1,progress/.69);
+    const radius = seedRadius+(reach-seedRadius)*smooth(expanding);
+    const angle = (-12+20*smooth(expanding))*Math.PI/180;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    ctx.clearRect(0,0,width,height);
+    ctx.beginPath();
+    goldOutline.forEach(([px,py],index)=>{
+      const left=x+(px*cos-py*sin)*radius;
+      const top=y+(px*sin+py*cos)*radius;
+      if (index===0) ctx.moveTo(left,top);
+      else ctx.lineTo(left,top);
+    });
+    ctx.closePath();
+    ctx.fillStyle=paint;
+    ctx.fill();
+  }
+
+  draw(0);
+  canvas.animate([{opacity:1,offset:0},{opacity:1,offset:.73,easing:'ease-in-out'},{opacity:0,offset:1}],{duration,fill:'both'});
+  return new Promise(resolve=>{
+    function tick(now) {
+      const progress = Math.min(1,(now-start)/duration);
+      if (progress<=.73) draw(progress);
+      if (progress<1 && canvas.isConnected) requestAnimationFrame(tick);
+      else resolve();
+    }
+    requestAnimationFrame(tick);
+  });
+}
+
 async function unlock() {
   const welcome = '欢迎，设计故事从这里展开。';
   status.textContent = welcome;
@@ -452,21 +520,47 @@ async function unlock() {
     const greeting = document.createElement('p');
     greeting.className = 'score-greeting';
     greeting.textContent = welcome;
-    overlay.append(name,greeting);
+    const originX = bounds.left + bounds.width/2;
+    const originY = bounds.top + bounds.height/2;
+    const white = document.createElement('div');
+    white.className = 'score-white';
+    const bloom = document.createElement('canvas');
+    bloom.className = 'score-gold-splash';
+    overlay.append(white,bloom,name,greeting);
     document.body.append(overlay);
-    const scale = Math.max(innerWidth / bounds.width,innerHeight / bounds.height) * 1.28;
-    const translateX = innerWidth / 2 - bounds.left - bounds.width / 2;
-    const translateY = innerHeight / 2 - bounds.top - bounds.height / 2;
-    Object.assign(name.style,{left:bounds.left+'px',top:bounds.top+'px',width:bounds.width+'px',height:bounds.height+'px'});
+    document.body.classList.add('score-active');
+    const wordmarkText = hoop.firstChild;
+    const space = wordmarkText.textContent.indexOf(' ');
+    const gapRange = document.createRange();
+    gapRange.setStart(wordmarkText,space);
+    gapRange.setEnd(wordmarkText,space+1);
+    const gapBounds = gapRange.getBoundingClientRect();
+    const gapX = gapBounds.left + gapBounds.width/2;
+    const gapY = bounds.top + bounds.height/2;
+    const padding = Math.min(26,Math.max(12,innerWidth*.017));
+    const scale = Math.max(1,Math.min(
+      (innerWidth-2*padding)/bounds.width,
+      (innerHeight-2*padding)/bounds.height
+    ));
+    const wordCenterX = bounds.left + bounds.width/2;
+    const translateX = innerWidth/2-wordCenterX;
+    const enlargedX = innerWidth/2-gapX-(wordCenterX-gapX)*scale;
+    const translateY = innerHeight/2-gapY;
+    Object.assign(name.style,{
+      left:bounds.left+'px',top:bounds.top+'px',width:bounds.width+'px',height:bounds.height+'px',
+      transformOrigin:(gapX-bounds.left)+'px '+(gapY-bounds.top)+'px'
+    });
     const centered = 'translate('+translateX+'px,'+translateY+'px)';
-    const enlarged = centered+' scale('+scale+')';
+    const enlarged = 'translate('+enlargedX+'px,'+translateY+'px) scale('+scale+')';
     const duration = 2920;
     await Promise.all([
-      overlay.animate([
-        {backgroundColor:'transparent'},
-        {backgroundColor:'#fff',offset:.32},
-        {backgroundColor:'#fff'}
-      ],{duration,fill:'forwards'}).finished,
+      white.animate([
+        {opacity:0,offset:0},
+        {opacity:0,offset:.35},
+        {opacity:1,offset:.73},
+        {opacity:1,offset:1}
+      ],{duration:3750,fill:'forwards'}).finished,
+      animateGold(bloom,originX,originY,dotHit.offsetWidth/2,3750),
       name.animate([
         {transform:'none',opacity:1,offset:0,easing:'ease-in-out'},
         {transform:centered,opacity:1,offset:.23,easing:'cubic-bezier(.38,.02,.32,1)'},
@@ -475,13 +569,14 @@ async function unlock() {
       ],{duration,fill:'forwards'}).finished,
       greeting.animate([
         {opacity:0,transform:'translate(-50%,8px)',offset:0},
-        {opacity:0,transform:'translate(-50%,8px)',offset:.55,easing:'ease-out'},
-        {opacity:1,transform:'translate(-50%,0)',offset:.72},
-        {opacity:1,transform:'translate(-50%,0)',offset:.85,easing:'ease-in-out'},
+        {opacity:0,transform:'translate(-50%,8px)',offset:.62,easing:'ease-out'},
+        {opacity:1,transform:'translate(-50%,0)',offset:.79},
+        {opacity:1,transform:'translate(-50%,0)',offset:.89,easing:'ease-in-out'},
         {opacity:0,transform:'translate(-50%,-5px)',offset:1}
-      ],{duration:4700,fill:'forwards'}).finished
+      ],{duration:5200,fill:'forwards'}).finished
     ]).catch(()=>{});
     revealProfile();
+    document.body.classList.remove('score-active');
     await overlay.animate([{opacity:1},{opacity:0}],{duration:720,easing:'ease-in-out'}).finished.catch(()=>{});
     overlay.remove();
   } else revealProfile();
